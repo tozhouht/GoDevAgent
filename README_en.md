@@ -8,6 +8,8 @@
 
 Nine composable Markdown skills that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops for your final acceptance, and fixes itself in a loop if you reject it. Three more interruptions happen only when necessary — model quota runs out (it freezes the breakpoint and asks you to pause or continue), a loop exceeds its limit and cannot proceed automatically (it escalates with directional options), or a task you claimed yourself blocks the rest (it waits for you).
 
+**Works on both new and existing projects.** Hand it a change request inside an existing codebase and it first surveys the current state — reading the real code, running the existing test suite to capture a baseline — then runs an incremental pipeline to the end without interrupting you.
+
 > 中文说明见 [README.md](README.md)
 
 ---
@@ -31,6 +33,15 @@ requirements →[Q1]→ prototype → architecture →[Q2]→ detailed design (t
   → release package → ★FINAL ACCEPTANCE → pass: ship / reject: rework loop (≤3)
 ```
 
+**Existing projects (change mode)** get one extra stage up front:
+
+```
+★Stage 0 baseline survey (read-only: understand the code + run existing tests for a baseline)
+  → incremental PRD → changed pages only → incremental architecture (keep the stack + impact
+    analysis + compatibility) → tasks (change type + regression scope)
+  → implementation (baseline regression per task) → testing (regression + incremental) → ★acceptance
+```
+
 Only ★ requires you. Three more pauses trigger only when necessary:
 
 | Pause | Trigger | What you do |
@@ -39,12 +50,29 @@ Only ★ requires you. Three more pauses trigger only when necessary:
 | Escalation | A loop hit its limit or it cannot proceed | Pick a direction (2–3 options with trade-offs are listed for you) |
 | Waiting on human task | A task you claimed blocks downstream work | Finish it and reply `T-xx done`; the agent verifies before resuming |
 
+## Two modes
+
+Detected automatically at startup, recorded in `docs/00-pipeline.md`, never switched mid-run:
+
+| | Greenfield | Change mode |
+|---|---|---|
+| For | Brand-new projects | Changing an existing project |
+| Stage 0 | none | **baseline survey** → `docs/00-baseline.md` |
+| Requirements | full PRD | incremental PRD (incl. "existing features explicitly untouched") |
+| Prototype | all pages | changed pages only, existing visual style kept |
+| Architecture | tech selection decided automatically | **keeps the existing stack**, adds impact analysis / compatibility / migrations |
+| Implementation | TDD | TDD + baseline regression per task, commits only its own changes |
+| Testing | full suite | regression + incremental |
+| Pause points | four | **the same four, no extras** |
+
+**The one discipline that matters most in change mode**: run the existing test suite first and keep that baseline snapshot. After that, *baseline passed → now fails = regression = Blocker, must fix*. Tests that already failed before your change are not your defects — they are listed separately in the final report rather than silently swallowed. Breaking changes (removing or altering public interfaces, changing response shapes) must be recorded as a decision, ship with a migration path, and be declared at the top of the final report.
+
 ## The nine agents
 
 | Skill | Role | Key output |
 |-------|------|------------|
-| `00-orchestrator` | Pipeline controller: schedules stages, enforces gates, drives rework loops | `docs/00-pipeline.md` |
-| `01-requirements` | Intent clarification, assumptions made explicit | `docs/01-prd.md` |
+| `00-orchestrator` | Pipeline controller: detects the mode, schedules stages, enforces gates, drives rework loops | `docs/00-pipeline.md` |
+| `01-requirements` | Intent clarification, assumptions made explicit; in change mode runs the baseline survey first | `docs/01-prd.md` (+ `docs/00-baseline.md`) |
 | `02-prototype` | Multi-page clickable HTML prototype, zero dependencies | `docs/02-prototype/` |
 | `03-architecture` | Tech selection decided automatically + recorded, contracts | `docs/03-architecture.md` |
 | `04-detail-design` | 2–5 minute tasks with exact file paths and verification steps | `docs/04-tasks.md` |
@@ -127,10 +155,16 @@ Regenerate the combined prompt after editing any skill: `bash adapters/build-com
 
 ## Usage
 
-Start a project:
+Start a new project:
 
 ```
 Use sd-orchestrator to start a new project: <one-line requirement>
+```
+
+Change an existing project (auto-detected as change mode — survey first, then incremental):
+
+```
+Use sd-orchestrator to change this project: <what to change>
 ```
 
 Then it runs to the end and hands you one acceptance report. Reply `approve` to ship, or `reject: <defects>` and it enters the rework loop on its own.
@@ -164,7 +198,7 @@ PUBLISHING.md            npm release guide
 sd-agent-team/
   README.md              detailed documentation
   00-orchestrator … 08-notifier/    role definitions (SKILL.md each)
-  templates/               handoff templates (PRD, architecture, tasks, tests, defects, notify)
+  templates/               handoff templates (baseline, PRD, architecture, tasks, tests, defects, notify)
   adapters/                cross-tool layer (AGENTS.md, install.sh, build-combined.sh, COMBINED-PROMPT.md)
 ```
 

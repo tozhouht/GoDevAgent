@@ -159,6 +159,51 @@ for (const ev of eventNames) {
   }
 }
 
+/* 8. 变更模式一致性（存量项目支持，防回归）
+ * 8a. 编排器必须定义模式判定与阶段 0；AGENTS.md 路线只读适配器，必须自带同一套协议。
+ * 8b. 01–07 每个阶段都必须有变更模式节，否则该阶段会按绿地模式处理已有项目。
+ * 8c. 现状盘点模板必须存在且被需求阶段引用。
+ * 8d. 任何文件都不得再宣称「只支持新项目」。 */
+const baselineTpl = path.join(templates, 'baseline-template.md');
+if (!fs.existsSync(baselineTpl)) {
+  fail('缺少 templates/baseline-template.md（变更模式阶段 0 现状盘点模板）');
+}
+
+for (const kw of ['模式判定', '变更模式', '现状盘点', '阶段 0', '基线测试']) {
+  if (!orchestrator.includes(kw)) fail(`00-orchestrator 缺少变更模式关键内容「${kw}」`);
+}
+
+const agentsText = fs.existsSync(agentsMd) ? readText(agentsMd) : '';
+for (const kw of ['模式判定', '变更模式', '现状盘点', '基线测试', '破坏性变更']) {
+  if (!agentsText.includes(kw)) fail(`adapters/AGENTS.md 缺少变更模式关键内容「${kw}」，AGENTS.md 路线工具拿不到该协议`);
+}
+
+for (const d of dirs) {
+  if (d === '00-orchestrator' || d === '08-notifier') continue;
+  const t = readText(path.join(packDir, d, 'SKILL.md'));
+  if (!t.includes('变更模式')) fail(`${d}: 缺少「变更模式」节，已有项目会被按绿地模式处理`);
+}
+
+const reqText = readText(path.join(packDir, '01-requirements', 'SKILL.md'));
+if (!reqText.includes('templates/baseline-template.md')) {
+  fail('01-requirements 未引用 templates/baseline-template.md，阶段 0 盘点没有产出模板');
+}
+
+const greenfieldOnly = [
+  /只支持新项目/,
+  /仅适用于新项目/,
+  /只适用于全新项目/,
+  /不支持已有项目/,
+  /不支持存量项目/,
+];
+for (const f of consistencyFiles) {
+  if (!fs.existsSync(f)) continue;
+  const t = readText(f);
+  for (const re of greenfieldOnly) {
+    if (re.test(t)) fail(`${path.relative(root, f)}: 仍含「只支持新项目」旧表述，与变更模式冲突`);
+  }
+}
+
 console.log('');
 if (errors) { console.error(`校验失败：${errors} 个问题`); process.exit(1); }
-console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、包配置均正常`);
+console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、包配置均正常`);
