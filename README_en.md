@@ -6,7 +6,7 @@
 
 **A full-lifecycle software development team of AI agents — requirements → prototype → architecture → design → code → test → release.**
 
-Nine composable Markdown skills that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops exactly once for your final acceptance, and fixes itself in a loop if you reject it.
+Nine composable Markdown skills that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops for your final acceptance, and fixes itself in a loop if you reject it. The only other stop is a resource one — if the model quota runs out, it freezes the breakpoint and asks you to pause or continue.
 
 > 中文说明见 [README.md](README.md)
 
@@ -21,6 +21,7 @@ Three design decisions make that safe:
 1. **Quality gates, not human gates** — four automated checkpoints (Q1–Q4) verify each stage against explicit checklists and self-correct before moving on.
 2. **Single acceptance point** — you review once: acceptance matrix, auto-decided assumptions, known issues. Approve, or send back defects.
 3. **Bounded loops** — self-check ≤2 rounds, test-rejection ≤3 rounds, rework iterations ≤3 rounds. Never an infinite retry; it stops with a root-cause report instead.
+4. **Quota exhaustion is the one exception** — running out of model credits is a resource interruption, not a process confirmation: it stops immediately, preserves a task-level breakpoint, and gives you a pause/continue entry. Quota errors are never auto-retried or auto-awaited.
 
 ## Pipeline
 
@@ -30,7 +31,7 @@ requirements →[Q1]→ prototype → architecture →[Q2]→ detailed design (t
   → release package → ★FINAL ACCEPTANCE → pass: ship / reject: rework loop (≤3)
 ```
 
-Only ★ is a human step.
+Only ★ is a human step — plus one resource stop: if the model quota runs out mid-run, the orchestrator halts, writes a task-level breakpoint to `docs/00-pipeline.md`, and asks you to pause or continue.
 
 ## The nine agents
 

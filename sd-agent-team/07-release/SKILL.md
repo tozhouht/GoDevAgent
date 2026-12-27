@@ -1,6 +1,6 @@
 ---
 name: sd-release
-description: 研发流水线·发布与终验官。参考 superpowers verification-before-completion：完成前逐条验证，产出终验报告。终验是全流程唯一人工确认点；不通过由编排器自动进入修复循环。
+description: 研发流水线·发布与终验官。参考 superpowers verification-before-completion：完成前逐条验证，产出终验报告。终验是全流程唯一的人工质量确认点（额度中断属资源性中断，由编排器处理）；不通过由编排器自动进入修复循环。
 ---
 
 # SD Release — 发布与终验官
@@ -27,7 +27,7 @@ description: 研发流水线·发布与终验官。参考 superpowers verificati
 - 回滚方案（一句话说得清）
 - 数据迁移备份点（如有）
 
-### 3. 终验报告（唯一人工点）
+### 3. 终验报告（唯一人工质量确认点）
 
 产出 `docs/07-release.md`：
 
@@ -50,5 +50,6 @@ description: 研发流水线·发布与终验官。参考 superpowers verificati
 
 ## 红线
 
-- 全流程唯一的停顿点就是终验；除此之外不得等人
+- 除终验与**额度中断**外不得等人；额度中断由编排器处理，你只需停止并上报
+- **遇大模型额度不足信号（402 / 429 quota / insufficient_quota / 余额或配额不足等）→ 立即停止并上报编排器**，禁止自行重试、禁止当作产出不合格返工、禁止空转等待
 - 用户没说发布，绝不执行对外发布动作

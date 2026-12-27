@@ -72,6 +72,37 @@ if (!pkg.bin || !pkg.bin.godevagent) fail('package.json 缺少 bin.godevagent');
 if (!fs.existsSync(path.join(root, pkg.bin?.godevagent || ''))) fail('bin 指向的文件不存在');
 if (!pkg.files?.includes('sd-agent-team/')) fail('package.json files 未包含 sd-agent-team/');
 
+/* 6. 额度中断协议一致性（防回归）
+ * AGENTS.md 路线（Codex / OpenCode / Gemini / ZCode）只读适配器，不会自动拿到编排器的新协议，
+ * 因此适配器必须显式包含额度中断，且任何文件都不得再宣称「终验是唯一停顿点」。 */
+const staleClaims = [
+  /唯一停顿点是终验/,
+  /除终验外[，,]任何阶段不得停下/,
+  /全流程唯一的停顿点就是终验/,
+  /终验是全流程唯一人工确认点/,
+];
+const consistencyFiles = [
+  path.join(packDir, 'adapters', 'AGENTS.md'),
+  ...dirs.map((d) => path.join(packDir, d, 'SKILL.md')),
+];
+for (const f of consistencyFiles) {
+  if (!fs.existsSync(f)) continue;
+  const t = fs.readFileSync(f, 'utf8');
+  for (const re of staleClaims) {
+    if (re.test(t)) fail(`${path.relative(root, f)}: 仍含「终验是唯一停顿点」旧表述，与额度中断协议冲突`);
+  }
+}
+
+const agentsMd = path.join(packDir, 'adapters', 'AGENTS.md');
+if (fs.existsSync(agentsMd)) {
+  const t = fs.readFileSync(agentsMd, 'utf8');
+  for (const kw of ['额度中断', 'quota_exhausted', '暂停', '继续']) {
+    if (!t.includes(kw)) fail(`adapters/AGENTS.md 缺少额度中断协议关键内容「${kw}」，AGENTS.md 路线工具拿不到该协议`);
+  }
+} else {
+  fail('缺少 adapters/AGENTS.md');
+}
+
 console.log('');
 if (errors) { console.error(`校验失败：${errors} 个问题`); process.exit(1); }
-console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词、包配置均正常`);
+console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词、额度协议一致性、包配置均正常`);

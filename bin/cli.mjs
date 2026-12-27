@@ -89,10 +89,18 @@ function sourceDir() {
   return isDir(STABLE_SKILLS) ? STABLE_SKILLS : PKG_SRC;
 }
 function ensureStable() {
-  if (opt.dryRun || isDir(STABLE_SKILLS)) return sourceDir();
+  if (opt.dryRun) return sourceDir();
+  const verFile = path.join(STABLE_DIR, 'VERSION');
+  const cur = exists(verFile) ? fs.readFileSync(verFile, 'utf8').trim() : '';
+  const ver = readVersion();
+  if (isDir(STABLE_SKILLS) && cur === ver) return STABLE_SKILLS;
   fs.mkdirSync(STABLE_DIR, { recursive: true });
+  if (isDir(STABLE_SKILLS)) {
+    fs.rmSync(STABLE_SKILLS, { recursive: true, force: true });
+    info(`稳定目录版本 ${cur || '未知'} → ${ver}，已刷新`);
+  }
   fs.cpSync(PKG_SRC, STABLE_SKILLS, { recursive: true });
-  fs.writeFileSync(path.join(STABLE_DIR, 'VERSION'), readVersion() + '\n');
+  fs.writeFileSync(verFile, ver + '\n');
   info(`技能包已落盘到稳定目录: ${STABLE_SKILLS}`);
   return STABLE_SKILLS;
 }
@@ -110,15 +118,27 @@ function appendAgentsBlock(file, refRoot) {
   const block = [
     MARK_BEGIN, '',
     fs.readFileSync(path.join(PKG_ROOT, 'sd-agent-team', 'adapters', 'AGENTS.md'), 'utf8').trim(),
-    '', `**Skill 包位置：** \`${refRoot}\``, '', MARK_END, '',
+    '', `**Skill 包位置：** \`${refRoot}\``, '', MARK_END,
   ].join('\n');
-  if (exists(file) && fs.readFileSync(file, 'utf8').includes('SD-AGENT-TEAM:BEGIN')) {
-    info(`${file} 已含安装块，跳过`);
+  const existing = exists(file) ? fs.readFileSync(file, 'utf8') : '';
+  const b = existing.indexOf(MARK_BEGIN);
+  const e = existing.indexOf(MARK_END);
+  if (b !== -1 && e > b) {
+    // 块已存在：内容一致则跳过，不一致则只替换标记块内部（块外内容原样保留）
+    const current = existing.slice(b, e + MARK_END.length);
+    if (current === block) { info(`${file} 安装块已是最新，跳过`); return; }
+    if (opt.dryRun) { step(`update block → ${file}`); return; }
+    fs.writeFileSync(file, existing.slice(0, b) + block + existing.slice(e + MARK_END.length));
+    ok(`${file} 安装块已更新为最新（块外内容未改动）`);
+    return;
+  }
+  if (b !== -1) {
+    console.warn(`\x1b[33m!\x1b[0m ${file} 含 BEGIN 但缺 END 标记，未改动，请手动检查`);
     return;
   }
   if (opt.dryRun) { step(`append block → ${file}`); return; }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, (exists(file) ? '\n' : '') + block);
+  fs.appendFileSync(file, (existing ? '\n' : '') + block + '\n');
   step(`appended block → ${file}`);
 }
 

@@ -8,7 +8,7 @@
 #   bash adapters/install.sh --only claude,codex   # 只安装到指定工具
 #   bash adapters/install.sh --project /path/to/repo  # 安装为项目级（写入项目目录）
 #
-# 安全性：只新增文件 / 按标记追加内容，绝不删除或覆盖已有配置
+# 安全性：只新增文件 / 按标记维护安装块；重跑时只更新自身标记块内的内容，块外配置绝不改动
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,10 +43,6 @@ install_skills_dir() {  # $1=目标 skills 目录
 
 append_block() {  # $1=目标AGENTS.md $2=仓库内包路径
   local f="$1" ref="$2"
-  if [ -f "$f" ] && grep -q "SD-AGENT-TEAM:BEGIN" "$f" 2>/dev/null; then
-    echo "  [skip] $f 已含安装块"
-    return
-  fi
   local tmp; tmp="$HOME_DIR/.sd-agent-block.tmp"
   {
     echo "$MARKER_BEGIN"
@@ -57,6 +53,36 @@ append_block() {  # $1=目标AGENTS.md $2=仓库内包路径
     echo
     echo "$MARKER_END"
   } > "$tmp"
+
+  if [ -f "$f" ] && grep -q "SD-AGENT-TEAM:BEGIN" "$f" 2>/dev/null; then
+    if ! grep -q "SD-AGENT-TEAM:END" "$f" 2>/dev/null; then
+      echo "  [warn] $f 含 BEGIN 但缺 END 标记，未改动，请手动检查"
+      rm -f "$tmp"; return
+    fi
+    # 块已存在：比对内容，一致跳过，不一致只替换标记块内部（块外内容原样保留）
+    local cur head tail out
+    cur="$HOME_DIR/.sd-agent-block.cur"
+    head="$HOME_DIR/.sd-agent-block.head"
+    tail="$HOME_DIR/.sd-agent-block.tail"
+    out="$HOME_DIR/.sd-agent-block.out"
+    awk 'index($0,"SD-AGENT-TEAM:BEGIN"){f=1} f{print} index($0,"SD-AGENT-TEAM:END"){exit}' "$f" > "$cur"
+    if cmp -s "$tmp" "$cur"; then
+      echo "  [skip] $f 安装块已是最新"
+      rm -f "$tmp" "$cur"; return
+    fi
+    if [ "$DRY" = "1" ]; then
+      echo "  [dry-run] update block → $f"
+      rm -f "$tmp" "$cur"; return
+    fi
+    awk 'index($0,"SD-AGENT-TEAM:BEGIN"){exit} {print}' "$f" > "$head"
+    awk 'index($0,"SD-AGENT-TEAM:END"){f=1; next} f{print}' "$f" > "$tail"
+    cat "$head" "$tmp" "$tail" > "$out"
+    mv "$out" "$f"
+    echo "  [install] updated block → $f（块外内容未改动）"
+    rm -f "$tmp" "$cur" "$head" "$tail"
+    return
+  fi
+
   act "mkdir -p \"\$(dirname '$f')\""
   if [ -f "$f" ]; then
     act "cat '$tmp' >> '$f'"
