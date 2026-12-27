@@ -6,7 +6,7 @@
 
 **A full-lifecycle software development team of AI agents — requirements → prototype → architecture → design → code → test → release.**
 
-Nine composable Markdown skills that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops for your final acceptance, and fixes itself in a loop if you reject it. The only other stop is a resource one — if the model quota runs out, it freezes the breakpoint and asks you to pause or continue.
+Nine composable Markdown skills that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops for your final acceptance, and fixes itself in a loop if you reject it. Three more interruptions happen only when necessary — model quota runs out (it freezes the breakpoint and asks you to pause or continue), a loop exceeds its limit and cannot proceed automatically (it escalates with directional options), or a task you claimed yourself blocks the rest (it waits for you).
 
 > 中文说明见 [README.md](README.md)
 
@@ -16,12 +16,12 @@ Nine composable Markdown skills that turn any coding agent into a self-driving d
 
 Most agent workflows stall at every step: "shall I proceed?", "please confirm the requirements". GoDevAgent removes those interruptions. Human review happens **once, at the end** — the rest is automated, gated by machine-checkable quality checklists instead of human approval.
 
-Three design decisions make that safe:
+Four design decisions make that safe:
 
 1. **Quality gates, not human gates** — four automated checkpoints (Q1–Q4) verify each stage against explicit checklists and self-correct before moving on.
-2. **Single acceptance point** — you review once: acceptance matrix, auto-decided assumptions, known issues. Approve, or send back defects.
-3. **Bounded loops** — self-check ≤2 rounds, test-rejection ≤3 rounds, rework iterations ≤3 rounds. Never an infinite retry; it stops with a root-cause report instead.
-4. **Quota exhaustion is the one exception** — running out of model credits is a resource interruption, not a process confirmation: it stops immediately, preserves a task-level breakpoint, and gives you a pause/continue entry. Quota errors are never auto-retried or auto-awaited.
+2. **Single acceptance point** — you review once: acceptance matrix, auto-decided assumptions and decisions, known issues. Approve, or send back defects.
+3. **Bounded loops** — self-check ≤2 rounds, test-rejection ≤3 rounds, rework iterations ≤3 rounds. Never an infinite retry; on overflow it escalates with directional options and stops.
+4. **Interrupt only when necessary** — four legitimate pause points: final acceptance, quota exhaustion (resource), escalation (cannot proceed automatically), and waiting on a task you claimed yourself. Everything else is automatic.
 
 ## Pipeline
 
@@ -31,7 +31,13 @@ requirements →[Q1]→ prototype → architecture →[Q2]→ detailed design (t
   → release package → ★FINAL ACCEPTANCE → pass: ship / reject: rework loop (≤3)
 ```
 
-Only ★ is a human step — plus one resource stop: if the model quota runs out mid-run, the orchestrator halts, writes a task-level breakpoint to `docs/00-pipeline.md`, and asks you to pause or continue.
+Only ★ requires you. Three more pauses trigger only when necessary:
+
+| Pause | Trigger | What you do |
+|-------|---------|-------------|
+| Quota exhaustion | Model credits run out | Reply `pause` / `continue` (optionally downgrade / abort); the breakpoint is preserved |
+| Escalation | A loop hit its limit or it cannot proceed | Pick a direction (2–3 options with trade-offs are listed for you) |
+| Waiting on human task | A task you claimed blocks downstream work | Finish it and reply `T-xx done`; the agent verifies before resuming |
 
 ## The nine agents
 
@@ -85,7 +91,9 @@ npx github:tozhouht/GoDevAgent --dry-run
 
 ### What the installer does
 
-It detects the agent tools already on your machine (Claude Code, WorkBuddy, Codex, OpenCode, Gemini CLI, Cursor) and installs the nine role skills following each tool's own conventions; the skill pack is also copied to a stable location at `~/.godevagent/skills` so tool references stay valid. **It only adds files and skips anything already installed — it never overwrites or removes your existing configuration.**
+It detects the agent tools already on your machine (Claude Code, WorkBuddy, Codex, OpenCode, Gemini CLI, Cursor) and installs the nine role skills following each tool's own conventions; the skill pack is also copied to a stable location at `~/.godevagent/skills` so tool references stay valid.
+
+**Safety**: existing `AGENTS.md` / `GEMINI.md` files are maintained via marker blocks — **content outside the block is never touched**; before replacing an existing skill directory the old content is backed up to `<dir>.bak`; reruns are idempotent.
 
 ### Alternative routes
 
@@ -150,6 +158,8 @@ README.txt               Chinese plain-text version
 LICENSE                  MIT
 package.json             npm package config (`npx godevagent`)
 bin/cli.mjs              CLI installer (Node, cross-platform, no bash required)
+bin/lib/combined.mjs     combined-prompt builder (shared by CLI and validator, single implementation)
+scripts/validate-skills.mjs   skill pack validation (run by CI on every push)
 PUBLISHING.md            npm release guide
 sd-agent-team/
   README.md              detailed documentation

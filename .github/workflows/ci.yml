@@ -19,7 +19,7 @@ jobs:
         run: for f in $(find . -name '*.sh' -not -path './node_modules/*'); do echo "check $f"; bash -n "$f"; done
 
       - name: CLI syntax
-        run: node --check bin/cli.mjs
+        run: node --check bin/cli.mjs && node --check bin/lib/combined.mjs
 
       - name: Skill pack validation
         run: node scripts/validate-skills.mjs
@@ -29,3 +29,43 @@ jobs:
 
       - name: Package contents
         run: npm pack --dry-run
+
+  # Windows 回归：验证 CRLF / BOM 下校验与安装器仍正常工作
+  # （.gitattributes 强制 eol=lf，正常 checkout 拿到的是 LF，所以这里显式转换后再测）
+  windows-crlf:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Convert a copy of the pack to CRLF + BOM
+        shell: bash
+        run: |
+          rm -rf .tmp-crlf && mkdir -p .tmp-crlf
+          cp package.json .tmp-crlf/
+          cp -r bin scripts sd-agent-team .tmp-crlf/
+          node -e "
+          const fs=require('fs'),path=require('path');
+          const walk=(d)=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)]);
+          let n=0;
+          for(const f of walk('.tmp-crlf')){
+            if(!/\.(md|mjs|json|sh|example|txt)$/.test(f))continue;
+            const t=fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'');
+            if(t.includes('\r\n'))continue;
+            fs.writeFileSync(f,'\uFEFF'+t.replace(/\n/g,'\r\n'));n++;
+          }
+          console.log('converted',n,'files to CRLF+BOM');
+          "
+
+      - name: Validate CRLF copy
+        run: node .tmp-crlf/scripts/validate-skills.mjs
+
+      - name: CLI dry-run on CRLF copy
+        run: node .tmp-crlf/bin/cli.mjs --dry-run
+
+      - name: Installer on CRLF copy (Git Bash)
+        shell: bash
+        run: bash .tmp-crlf/sd-agent-team/adapters/install.sh --dry-run

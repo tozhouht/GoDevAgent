@@ -1,24 +1,19 @@
 #!/usr/bin/env node
 /*
- * 技能包完整性校验：SKILL.md frontmatter、目录编号连续性、合并提示词、额度协议一致性
+ * 技能包完整性校验：SKILL.md frontmatter、目录编号连续性、模板引用、
+ * 合并提示词时效性、安装器清单一致性、额度协议一致性
  * 用法：node scripts/validate-skills.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readText, listRoles, buildCombined } from '../bin/lib/combined.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packDir = path.join(root, 'sd-agent-team');
 let errors = 0;
 
 const fail = (msg) => { console.error(`\x1b[31m✗\x1b[0m ${msg}`); errors++; };
-
-/* 统一文本读取：剥离 BOM + 归一化换行。
- * Windows 克隆（core.autocrlf=true）得到的是 CRLF，若直接按 '\n' 判定 frontmatter
- * 会把 9 个角色全部误报为「缺少 frontmatter」。所有文本判定必须走这里。 */
-function readText(file) {
-  return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-}
 
 /* 解析 frontmatter，返回其正文；不是合法 frontmatter 时返回 null */
 function parseFrontmatter(text) {
@@ -29,11 +24,7 @@ function parseFrontmatter(text) {
 }
 
 /* 1. 角色目录与 SKILL.md */
-const dirs = fs.readdirSync(packDir, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && /^\d{2}-[a-z-]+$/.test(d.name))
-  .map((d) => d.name)
-  .sort();
-
+const dirs = listRoles(packDir);
 if (dirs.length === 0) fail('sd-agent-team 下没有角色目录');
 
 for (const d of dirs) {
@@ -47,9 +38,9 @@ for (const d of dirs) {
     if (!re.test(fm)) fail(`${d}: frontmatter 缺少或为空 ${key}`);
   }
   const name = (fm.match(/^name:\s*(\S+)/m) || [])[1];
-  if (name && name !== `sd-${d.slice(3)}` && !name.startsWith('sd-')) {
-    fail(`${d}: name 应以 sd- 开头（当前 ${name}）`);
-  }
+  // name 必须与目录名严格对应（sd-<目录名去掉编号>），避免目录改名后 frontmatter 漂移
+  const expected = `sd-${d.slice(3)}`;
+  if (name && name !== expected) fail(`${d}: frontmatter name 应为 ${expected}（当前 ${name}）`);
   if (text.trim().split('\n').length < 15) fail(`${d}: 内容过短，疑似残缺`);
 }
 
@@ -66,41 +57,61 @@ for (const d of dirs) {
   }
 }
 
-/* 4. 合并提示词可生成 */
+/* 4. 合并提示词必须存在且与当前 SKILL.md 一致（防「改了 SKILL 忘了重跑生成脚本」） */
 const combined = path.join(packDir, 'adapters', 'COMBINED-PROMPT.md');
 if (fs.existsSync(combined)) {
-  const t = readText(combined);
-  if (t.length < 5000) fail('COMBINED-PROMPT.md 内容异常偏小，请重跑 build-combined.sh');
-  for (const d of dirs) {
-    const fm = parseFrontmatter(readText(path.join(packDir, d, 'SKILL.md')));
-    const fmName = fm ? (fm.match(/^name:\s*(\S+)/m) || [])[1] : undefined;
-    if (!fmName) continue;
-    if (!t.includes(fmName)) fail(`COMBINED-PROMPT.md 未包含角色 ${fmName}（${d}），请重跑 build-combined.sh`);
+  const onDisk = readText(combined);
+  if (onDisk.length < 5000) fail('COMBINED-PROMPT.md 内容异常偏小，请重跑 build-combined.sh');
+  let expectedCombined;
+  try { expectedCombined = buildCombined(packDir); }
+  catch (e) { fail(`无法生成期望的合并提示词：${e.message}`); }
+  if (expectedCombined && onDisk.trimEnd() !== expectedCombined.trimEnd()) {
+    fail('COMBINED-PROMPT.md 与当前 SKILL.md 不一致（已过期），请重跑 bash sd-agent-team/adapters/build-combined.sh');
   }
 } else {
-  fail('缺少 adapters/COMBINED-PROMPT.md（运行 bash adapters/build-combined.sh）');
+  fail('缺少 adapters/COMBINED-PROMPT.md（运行 bash sd-agent-team/adapters/build-combined.sh）');
 }
 
-/* 5. 包配置 */
+/* 5. 安装器不应硬编码角色清单（清单以实际目录为准，加角色无需改脚本） */
+const hardcodeFiles = [
+  path.join(root, 'bin', 'cli.mjs'),
+  path.join(packDir, 'adapters', 'install.sh'),
+  path.join(packDir, 'adapters', 'build-combined.sh'),
+];
+for (const f of hardcodeFiles) {
+  if (!fs.existsSync(f)) { fail(`缺少安装器文件 ${path.relative(root, f)}`); continue; }
+  const t = readText(f);
+  // 出现「00-orchestrator 01-requirements」这类连续清单即视为硬编码
+  if (/00-orchestrator[\s,'"]+01-requirements/.test(t)) {
+    fail(`${path.relative(root, f)} 硬编码了角色清单——应从目录读取，避免新增角色后清单漂移`);
+  }
+}
+
+/* 6. 包配置 */
 let pkg;
 try { pkg = JSON.parse(readText(path.join(root, 'package.json'))); }
 catch (e) { pkg = {}; fail(`package.json 无法解析：${e.message}`); }
 if (!pkg.bin || !pkg.bin.godevagent) fail('package.json 缺少 bin.godevagent');
 if (!fs.existsSync(path.join(root, pkg.bin?.godevagent || ''))) fail('bin 指向的文件不存在');
 if (!pkg.files?.includes('sd-agent-team/')) fail('package.json files 未包含 sd-agent-team/');
+if (!pkg.files?.includes('bin/')) fail('package.json files 未包含 bin/（cli.mjs 依赖 bin/lib/combined.mjs）');
 
-/* 6. 额度中断协议一致性（防回归）
- * AGENTS.md 路线（Codex / OpenCode / Gemini / ZCode）只读适配器，不会自动拿到编排器的新协议，
- * 因此适配器必须显式包含额度中断，且任何文件都不得再宣称「终验是唯一停顿点」。 */
+/* 7. 协议一致性（防回归）
+ * 7a. AGENTS.md 路线（Codex / OpenCode / Gemini / ZCode）只读适配器，不会自动拿到编排器的新协议，
+ *     因此适配器必须显式包含额度中断，且任何文件都不得再宣称「终验是唯一停顿点」。
+ * 7b. 四类合法停顿点必须在编排器中定义，适配器同步。 */
 const staleClaims = [
   /唯一停顿点是终验/,
   /除终验外[，,]任何阶段不得停下/,
   /全流程唯一的停顿点就是终验/,
   /终验是全流程唯一人工确认点/,
+  /终验是全流程唯一的人工质量确认点/,
 ];
 const consistencyFiles = [
   path.join(packDir, 'adapters', 'AGENTS.md'),
   ...dirs.map((d) => path.join(packDir, d, 'SKILL.md')),
+  path.join(root, 'README.md'),
+  path.join(root, 'README_en.md'),
 ];
 for (const f of consistencyFiles) {
   if (!fs.existsSync(f)) continue;
@@ -116,10 +127,34 @@ if (fs.existsSync(agentsMd)) {
   for (const kw of ['额度中断', 'quota_exhausted', '暂停', '继续']) {
     if (!t.includes(kw)) fail(`adapters/AGENTS.md 缺少额度中断协议关键内容「${kw}」，AGENTS.md 路线工具拿不到该协议`);
   }
+  for (const kw of ['升级上报', '人工任务']) {
+    if (!t.includes(kw)) fail(`adapters/AGENTS.md 缺少停顿点「${kw}」，与编排器的四类合法停顿点不一致`);
+  }
 } else {
   fail('缺少 adapters/AGENTS.md');
 }
 
+/* 7c. 每个阶段 Skill 都必须含额度上报红线（防止某阶段遇到额度错误自行重试/空转） */
+for (const d of dirs) {
+  if (d === '00-orchestrator' || d === '08-notifier') continue;
+  const t = readText(path.join(packDir, d, 'SKILL.md'));
+  if (!/额度不足|额度中断/.test(t)) fail(`${d}: 缺少额度不足上报红线`);
+}
+
+/* 7d. 通知事件必须在三处一致：编排器派发、通知官事件表、notify 配置模板 */
+const orchestrator = readText(path.join(packDir, '00-orchestrator', 'SKILL.md'));
+const notifier = readText(path.join(packDir, '08-notifier', 'SKILL.md'));
+const notifyTpl = path.join(templates, 'notify-config-template.md');
+const notifyTplText = fs.existsSync(notifyTpl) ? readText(notifyTpl) : '';
+const eventNames = [...new Set([...notifier.matchAll(/^\| ([a-z_]+) \|/gm)].map((m) => m[1]))];
+if (eventNames.length === 0) fail('08-notifier 事件清单为空或格式变更，无法校验事件一致性');
+for (const ev of eventNames) {
+  if (!orchestrator.includes(ev)) fail(`事件 ${ev} 在通知官清单中，但编排器从未派发（${ev}）`);
+  if (notifyTplText && !new RegExp(`^\\s*${ev}:`, 'm').test(notifyTplText)) {
+    fail(`事件 ${ev} 在通知官清单中，但 templates/notify-config-template.md 没有对应开关`);
+  }
+}
+
 console.log('');
 if (errors) { console.error(`校验失败：${errors} 个问题`); process.exit(1); }
-console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词、额度协议一致性、包配置均正常`);
+console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、包配置均正常`);
