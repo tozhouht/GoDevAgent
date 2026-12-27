@@ -23,6 +23,7 @@ channels:
 events:
   stage_completed: true         # 每个阶段完成
   gate_overlimit: true          # 质检门自检超限
+  quota_exhausted: true         # 大模型额度不足，停下等负责人决策（必推）
   test_rejected: false          # 测试打回（频繁，默认关）
   test_recovered: true          # 打回后修复通过
   final_ready: true             # 终验就绪，等验收
