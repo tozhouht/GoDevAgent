@@ -1,0 +1,24 @@
+# 统一换行：脚本与文本一律以 LF 检出。
+# 原因：Windows 克隆（core.autocrlf=true）会把工作区文件变成 CRLF，
+#   - bash 脚本带 CRLF 在 Git Bash 下可能报 "pipefail\r: invalid option name" 之类的错误
+#   - 文本判定（frontmatter、标记块比对）按 '\n' 解析会失效
+# 校验脚本本身已对 CRLF/BOM 做归一化，这里是从源头避免问题。
+* text=auto
+
+*.sh      text eol=lf
+*.mjs     text eol=lf
+*.js      text eol=lf
+*.json    text eol=lf
+*.md      text eol=lf
+*.txt     text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.example text eol=lf
+LICENSE   text eol=lf
+
+# 二进制/由工具生成的文件不做换行转换
+*.png  binary
+*.jpg  binary
+*.gif  binary
+*.ico  binary
+*.tgz  binary

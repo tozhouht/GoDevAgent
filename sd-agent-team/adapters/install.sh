@@ -47,7 +47,7 @@ append_block() {  # $1=目标AGENTS.md $2=仓库内包路径
   {
     echo "$MARKER_BEGIN"
     echo
-    cat "$SRC/adapters/AGENTS.md"
+    tr -d '\r' < "$SRC/adapters/AGENTS.md"
     echo
     echo "**Skill 包位置：** \`$ref\`（相对/绝对路径以本行为准）"
     echo

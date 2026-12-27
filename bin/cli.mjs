@@ -117,7 +117,8 @@ function installSkills(dest) {
 function appendAgentsBlock(file, refRoot) {
   const block = [
     MARK_BEGIN, '',
-    fs.readFileSync(path.join(PKG_ROOT, 'sd-agent-team', 'adapters', 'AGENTS.md'), 'utf8').trim(),
+    fs.readFileSync(path.join(PKG_ROOT, 'sd-agent-team', 'adapters', 'AGENTS.md'), 'utf8')
+      .replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim(),
     '', `**Skill 包位置：** \`${refRoot}\``, '', MARK_END,
   ].join('\n');
   const existing = exists(file) ? fs.readFileSync(file, 'utf8') : '';

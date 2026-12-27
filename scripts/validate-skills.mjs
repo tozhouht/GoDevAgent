@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * 技能包完整性校验：SKILL.md frontmatter、目录编号连续性、合并提示词可生成
+ * 技能包完整性校验：SKILL.md frontmatter、目录编号连续性、合并提示词、额度协议一致性
  * 用法：node scripts/validate-skills.mjs
  */
 import fs from 'node:fs';
@@ -13,6 +13,21 @@ let errors = 0;
 
 const fail = (msg) => { console.error(`\x1b[31m✗\x1b[0m ${msg}`); errors++; };
 
+/* 统一文本读取：剥离 BOM + 归一化换行。
+ * Windows 克隆（core.autocrlf=true）得到的是 CRLF，若直接按 '\n' 判定 frontmatter
+ * 会把 9 个角色全部误报为「缺少 frontmatter」。所有文本判定必须走这里。 */
+function readText(file) {
+  return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+}
+
+/* 解析 frontmatter，返回其正文；不是合法 frontmatter 时返回 null */
+function parseFrontmatter(text) {
+  if (!text.startsWith('---\n')) return null;
+  const end = text.indexOf('\n---', 4);
+  if (end === -1) return null;
+  return text.slice(4, end);
+}
+
 /* 1. 角色目录与 SKILL.md */
 const dirs = fs.readdirSync(packDir, { withFileTypes: true })
   .filter((d) => d.isDirectory() && /^\d{2}-[a-z-]+$/.test(d.name))
@@ -24,9 +39,9 @@ if (dirs.length === 0) fail('sd-agent-team 下没有角色目录');
 for (const d of dirs) {
   const file = path.join(packDir, d, 'SKILL.md');
   if (!fs.existsSync(file)) { fail(`${d}: 缺少 SKILL.md`); continue; }
-  const text = fs.readFileSync(file, 'utf8');
-  if (!text.startsWith('---\n')) { fail(`${d}: 缺少 frontmatter`); continue; }
-  const fm = text.slice(4, text.indexOf('\n---', 4));
+  const text = readText(file);
+  const fm = parseFrontmatter(text);
+  if (fm === null) { fail(`${d}: 缺少 frontmatter（文件须以 --- 开头并闭合）`); continue; }
   for (const key of ['name', 'description']) {
     const re = new RegExp(`^${key}:\\s*\\S`, 'm');
     if (!re.test(fm)) fail(`${d}: frontmatter 缺少或为空 ${key}`);
@@ -45,7 +60,7 @@ nums.forEach((n, i) => { if (n !== i) fail(`角色编号不连续：期望 ${Str
 /* 3. 引用到的模板必须存在 */
 const templates = path.join(packDir, 'templates');
 for (const d of dirs) {
-  const text = fs.readFileSync(path.join(packDir, d, 'SKILL.md'), 'utf8');
+  const text = readText(path.join(packDir, d, 'SKILL.md'));
   for (const m of text.matchAll(/templates\/([\w.-]+\.md)/g)) {
     if (!fs.existsSync(path.join(templates, m[1]))) fail(`${d}: 引用的模板不存在 templates/${m[1]}`);
   }
@@ -54,11 +69,11 @@ for (const d of dirs) {
 /* 4. 合并提示词可生成 */
 const combined = path.join(packDir, 'adapters', 'COMBINED-PROMPT.md');
 if (fs.existsSync(combined)) {
-  const t = fs.readFileSync(combined, 'utf8');
+  const t = readText(combined);
   if (t.length < 5000) fail('COMBINED-PROMPT.md 内容异常偏小，请重跑 build-combined.sh');
   for (const d of dirs) {
-    const sk = fs.readFileSync(path.join(packDir, d, 'SKILL.md'), 'utf8');
-    const fmName = (sk.slice(4, sk.indexOf('\n---', 4)).match(/^name:\s*(\S+)/m) || [])[1];
+    const fm = parseFrontmatter(readText(path.join(packDir, d, 'SKILL.md')));
+    const fmName = fm ? (fm.match(/^name:\s*(\S+)/m) || [])[1] : undefined;
     if (!fmName) continue;
     if (!t.includes(fmName)) fail(`COMBINED-PROMPT.md 未包含角色 ${fmName}（${d}），请重跑 build-combined.sh`);
   }
@@ -67,7 +82,9 @@ if (fs.existsSync(combined)) {
 }
 
 /* 5. 包配置 */
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+let pkg;
+try { pkg = JSON.parse(readText(path.join(root, 'package.json'))); }
+catch (e) { pkg = {}; fail(`package.json 无法解析：${e.message}`); }
 if (!pkg.bin || !pkg.bin.godevagent) fail('package.json 缺少 bin.godevagent');
 if (!fs.existsSync(path.join(root, pkg.bin?.godevagent || ''))) fail('bin 指向的文件不存在');
 if (!pkg.files?.includes('sd-agent-team/')) fail('package.json files 未包含 sd-agent-team/');
@@ -87,7 +104,7 @@ const consistencyFiles = [
 ];
 for (const f of consistencyFiles) {
   if (!fs.existsSync(f)) continue;
-  const t = fs.readFileSync(f, 'utf8');
+  const t = readText(f);
   for (const re of staleClaims) {
     if (re.test(t)) fail(`${path.relative(root, f)}: 仍含「终验是唯一停顿点」旧表述，与额度中断协议冲突`);
   }
@@ -95,7 +112,7 @@ for (const f of consistencyFiles) {
 
 const agentsMd = path.join(packDir, 'adapters', 'AGENTS.md');
 if (fs.existsSync(agentsMd)) {
-  const t = fs.readFileSync(agentsMd, 'utf8');
+  const t = readText(agentsMd);
   for (const kw of ['额度中断', 'quota_exhausted', '暂停', '继续']) {
     if (!t.includes(kw)) fail(`adapters/AGENTS.md 缺少额度中断协议关键内容「${kw}」，AGENTS.md 路线工具拿不到该协议`);
   }
