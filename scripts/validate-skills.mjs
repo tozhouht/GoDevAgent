@@ -106,6 +106,10 @@ const staleClaims = [
   /全流程唯一的停顿点就是终验/,
   /终验是全流程唯一人工确认点/,
   /终验是全流程唯一的人工质量确认点/,
+  // 停顿点已扩为四类，任何「只有两个停顿点」的旧表述同样算回归
+  /仅有的两个合法停顿点/,
+  /只有两个合法停顿点/,
+  /两类合法停顿点/,
 ];
 const consistencyFiles = [
   path.join(packDir, 'adapters', 'AGENTS.md'),
