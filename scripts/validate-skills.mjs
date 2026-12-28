@@ -251,7 +251,30 @@ for (const f of consistencyFiles) {
   }
 }
 
+/* 11. 代码落地位置与 git 仓库初始化一致性（防回归）
+ * 11a. 编排器、实现工程师、AGENTS.md 路线都必须写明「代码在项目目录原地、禁 worktree、有 git 自动 init」。
+ * 11b. 禁止任何文件鼓励用 worktree 做开发隔离。 */
+const orchNow = readText(path.join(packDir, '00-orchestrator', 'SKILL.md'));
+const devText = readText(path.join(packDir, '05-developer', 'SKILL.md'));
+for (const [label, t] of [['00-orchestrator', orchNow], ['05-developer', devText], ['adapters/AGENTS.md', agentsText]]) {
+  for (const kw of ['worktree', '项目目录', 'git init', 'git --version']) {
+    if (!t.includes(kw)) fail(`${label} 缺少代码落地/git 初始化关键内容「${kw}」`);
+  }
+}
+const worktreeEncourage = [
+  /(建议|推荐|应该|应当|可以|采用|使用)\s*(用\s*)?(git\s*)?worktree/,
+  /(?<![不])用\s*git worktree add\s*(隔离开发|进行开发|开发)/,
+  /git worktree add .*(推荐|应当|必须)/,
+];
+for (const f of consistencyFiles) {
+  if (!fs.existsSync(f)) continue;
+  const t = readText(f);
+  for (const re of worktreeEncourage) {
+    if (re.test(t)) fail(`${path.relative(root, f)}: 含鼓励 worktree 开发的旧表述「${re}」，与「代码必须在项目目录原地」冲突`);
+  }
+}
+
 console.log('');
 if (errors) { console.error(`校验失败：${errors} 个问题`); process.exit(1); }
 const stageCount = dirs.length - 1;
-console.log(`\x1b[32m✓\x1b[0m 校验通过：${stageCount} 个研发角色 + 1 个快捷入口(/godev)、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、快捷入口一致性、选型护栏一致性、包配置均正常`);
+console.log(`\x1b[32m✓\x1b[0m 校验通过：${stageCount} 个研发角色 + 1 个快捷入口(/godev)、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、快捷入口一致性、选型护栏一致性、代码落地/git 初始化一致性、包配置均正常`);

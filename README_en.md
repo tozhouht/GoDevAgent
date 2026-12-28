@@ -18,13 +18,14 @@ Nine composable Markdown skills plus a shortcut entry point that turn any coding
 
 Most agent workflows stall at every step: "shall I proceed?", "please confirm the requirements". GoDevAgent removes those interruptions. Human review happens **once, at the end** — the rest is automated, gated by machine-checkable quality checklists instead of human approval.
 
-Five design decisions make that safe:
+Six design decisions make that safe:
 
 1. **Quality gates, not human gates** — four automated checkpoints (Q1–Q4) verify each stage against explicit checklists and self-correct before moving on.
 2. **Single acceptance point** — you review once: acceptance matrix, auto-decided assumptions and decisions, known issues. Approve, or send back defects.
 3. **Bounded loops** — self-check ≤2 rounds, test-rejection ≤3 rounds, rework iterations ≤3 rounds. Never an infinite retry; on overflow it escalates with directional options and stops.
 4. **Interrupt only when necessary** — four legitimate pause points: final acceptance, quota exhaustion (resource), escalation (cannot proceed automatically), and waiting on a task you claimed yourself. Everything else is automatic.
 5. **Conservative tech selection** — when you don't specify a language/framework, it decides automatically along `existing stack → scene default mature anchor → mainstream alternative meeting hard maturity gates`, choosing only stable, proven, best-fit mainstream options and **never chasing novelty**. Every choice records maturity evidence (version / release date / backing / ecosystem) and can be overturned at acceptance.
+6. **Code stays visible in place** — all code is written directly in your project directory, **never isolated into a git worktree** (which is easy to lose track of). If git is available and the directory isn't a repo yet, it runs `git init` automatically; without git, it simply skips without blocking.
 
 ## Pipeline
 
