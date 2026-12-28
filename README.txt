@@ -3,9 +3,10 @@ GoDevAgent — 研发全流程 Agent 团队 Skill 包
 ================================================================
 
 一套覆盖「需求 → 原型 → 架构 → 详细设计 → 编码 → 测试 → 发布」的
-多 Agent 研发流水线。九个角色 Agent 全部用 Markdown Skill 定义，
-可移植到 Claude Code / Codex / OpenCode / WorkBuddy / Gemini CLI /
-Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
+多 Agent 研发流水线。九个研发角色 Agent 加一个快捷入口全部用
+Markdown Skill 定义，可移植到 Claude Code / Codex / OpenCode /
+WorkBuddy / Gemini CLI / Cursor / ZCode / DeepSeek Harness 等主流
+Agent 工具。
 
 设计目标：全程自动推进，人工只做最终验收；不通过则自动进入修复
 循环，直到通过或达到轮次上限。
@@ -66,7 +67,7 @@ Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
     不顺手重构与本次变更无关的既有代码
 
 ----------------------------------------------------------------
-三、角色清单（9 个 Agent）
+三、角色清单（9 个研发角色 + 1 个快捷入口）
 ----------------------------------------------------------------
 
   00-orchestrator      流程总控：判定模式、调度阶段、守护质检门、驱动修复循环
@@ -79,6 +80,16 @@ Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
   06-tester            测试工程师：分层测试、验收标准覆盖矩阵、自动打回
   07-release           发布与终验官：完成前逐条验证、产出终验报告
   08-notifier          通知官：阶段完成/终验就绪等事件推送到负责人
+  09-shortcut          快捷入口：把 /godev 短指令翻译成对编排器的调度
+
+快捷指令（/godev 前缀，推荐）：
+  /godev <需求>          新项目全流程
+  /godev-change <改什么> 已有项目（先盘点再增量）
+  /godev-resume          中断续跑
+  /godev-status          只看状态（只读）
+  /godev-stop            终止
+  /godev-req / -proto / -arch / -task / -code / -test / -release
+                         只跑单个阶段（跑完即停，不自动衔接）
 
 ----------------------------------------------------------------
 四、目录结构
@@ -87,9 +98,9 @@ Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
   sd-agent-team/
     README.md                    完整说明（Markdown 版）
     README.txt                   本文件
-    00-orchestrator/SKILL.md     各角色定义（共 9 个目录）
+    00-orchestrator/SKILL.md     各角色定义（共 10 个目录）
     ...
-    08-notifier/SKILL.md
+    09-shortcut/SKILL.md         /godev 快捷入口
     templates/                   标准交接物模板
       baseline-template.md
       PRD-template.md
@@ -100,7 +111,7 @@ Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
       notify-config-template.md
     adapters/                    跨工具接入层
       AGENTS.md                  支持 AGENTS.md 的工具的通用适配器
-      build-combined.sh          合并 9 个角色为单文件提示词
+      build-combined.sh          合并 10 个 Skill 为单文件提示词
       COMBINED-PROMPT.md         生成产物（Harness/API 用）
       install.sh                 自动探测 + 安装脚本
       tools.local.example        自定义工具注册表样例
@@ -117,7 +128,7 @@ Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
 
 2) 手动安装
 
-   Claude Code / WorkBuddy：把 9 个编号目录复制到
+   Claude Code / WorkBuddy：把 10 个编号目录复制到
      ~/.claude/skills/  或  ~/.workbuddy/skills/
    Codex / OpenCode / Gemini：把 adapters/AGENTS.md 内容追加到
      ~/.codex/AGENTS.md 等对应文件
@@ -129,8 +140,9 @@ Cursor / ZCode / DeepSeek Harness 等主流 Agent 工具。
 
 3) 启动一个项目
 
-   新项目：「用 sd-orchestrator 启动新项目：<一句话需求>」
-   已有项目：「用 sd-orchestrator 改这个项目：<要改什么>」
+   新项目：「/godev <一句话需求>」
+   已有项目：「/godev-change <要改什么>」
+   （等价完整指令：「用 sd-orchestrator 启动新项目：<一句话需求>」）
    之后自动跑到底，最后给你终验报告。
 
 4) （可选）配置负责人通知

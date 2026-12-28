@@ -138,9 +138,11 @@ if (fs.existsSync(agentsMd)) {
   fail('缺少 adapters/AGENTS.md');
 }
 
-/* 7c. 每个阶段 Skill 都必须含额度上报红线（防止某阶段遇到额度错误自行重试/空转） */
+/* 7c. 每个研发阶段 Skill 都必须含额度上报红线（防止某阶段遇到额度错误自行重试/空转）
+ * 09-shortcut 是快捷入口（只做指令翻译），不是研发阶段，豁免。 */
+const SHORTCUT = '09-shortcut';
 for (const d of dirs) {
-  if (d === '00-orchestrator' || d === '08-notifier') continue;
+  if (d === '00-orchestrator' || d === '08-notifier' || d === SHORTCUT) continue;
   const t = readText(path.join(packDir, d, 'SKILL.md'));
   if (!/额度不足|额度中断/.test(t)) fail(`${d}: 缺少额度不足上报红线`);
 }
@@ -179,7 +181,7 @@ for (const kw of ['模式判定', '变更模式', '现状盘点', '基线测试'
 }
 
 for (const d of dirs) {
-  if (d === '00-orchestrator' || d === '08-notifier') continue;
+  if (d === '00-orchestrator' || d === '08-notifier' || d === SHORTCUT) continue;
   const t = readText(path.join(packDir, d, 'SKILL.md'));
   if (!t.includes('变更模式')) fail(`${d}: 缺少「变更模式」节，已有项目会被按绿地模式处理`);
 }
@@ -204,6 +206,27 @@ for (const f of consistencyFiles) {
   }
 }
 
+/* 9. 快捷入口一致性（/godev 前缀短指令，防回归）
+ * 9a. 09-shortcut 必须存在且只做指令翻译，不复制角色规则。
+ * 9b. 核心短指令与翻译目标齐全；AGENTS.md 路线也须告知 /godev 入口。 */
+const shortcutFile = path.join(packDir, SHORTCUT, 'SKILL.md');
+if (!fs.existsSync(shortcutFile)) {
+  fail(`缺少 ${SHORTCUT}/SKILL.md（/godev 快捷入口）`);
+} else {
+  const t = readText(shortcutFile);
+  for (const kw of ['/godev', '/godev-change', '/godev-resume', '/godev-status', 'sd-orchestrator', '不新增停顿点']) {
+    if (!t.includes(kw)) fail(`${SHORTCUT}: 缺少快捷入口关键内容「${kw}」`);
+  }
+  // 核心短指令对照表必须覆盖各阶段单角色调用
+  for (const cmd of ['/godev-req', '/godev-proto', '/godev-arch', '/godev-task', '/godev-code', '/godev-test', '/godev-release']) {
+    if (!t.includes(cmd)) fail(`${SHORTCUT}: 短指令对照表缺少「${cmd}」`);
+  }
+}
+if (agentsText && !agentsText.includes('/godev')) {
+  fail('adapters/AGENTS.md 缺少 /godev 快捷入口说明，AGENTS.md 路线工具不知道短指令');
+}
+
 console.log('');
 if (errors) { console.error(`校验失败：${errors} 个问题`); process.exit(1); }
-console.log(`\x1b[32m✓\x1b[0m 校验通过：${dirs.length} 个角色、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、包配置均正常`);
+const stageCount = dirs.length - 1;
+console.log(`\x1b[32m✓\x1b[0m 校验通过：${stageCount} 个研发角色 + 1 个快捷入口(/godev)、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、快捷入口一致性、包配置均正常`);

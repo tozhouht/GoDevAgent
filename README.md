@@ -6,7 +6,7 @@
 
 **全流程研发 Agent 团队 —— 需求 → 原型 → 架构 → 详细设计 → 编码 → 测试 → 发布**
 
-九个可组合的 Markdown Skill，把任何编码 Agent 变成一支能自己跑完整个交付流程的团队：一条需求进去，一路自动跑到终点，**只在终验时停下**；你打回，它自己进修复循环。另有三类例外只在必要时打断你——大模型额度耗尽（冻结断点问你「暂停还是继续」）、循环超限无法自动推进（升级上报给方向）、你亲自认领的任务阻塞了下游（等你实现）。
+九个可组合的 Markdown Skill 加一个快捷入口，把任何编码 Agent 变成一支能自己跑完整个交付流程的团队：一条需求进去，一路自动跑到终点，**只在终验时停下**；你打回，它自己进修复循环。另有三类例外只在必要时打断你——大模型额度耗尽（冻结断点问你「暂停还是继续」）、循环超限无法自动推进（升级上报给方向）、你亲自认领的任务阻塞了下游（等你实现）。
 
 **新项目和已有项目都能用**：在已有项目里提一条修改需求，它会先做现状盘点（摸清现有代码、跑一遍现有测试留基线），再走增量流水线，同样一次性跑到底、中间不打扰你。
 
@@ -66,7 +66,7 @@
 
 **变更模式最关键的一条纪律**：先跑一遍现有测试留「基线快照」。之后 **基线通过 → 变更后失败 = 回归 = Blocker，必须修**；基线本来就失败的不算本次缺陷，但会在终验报告里单列——不会让你替历史问题背锅，也不会让它蒙混过关。破坏性变更（删改接口、改返回结构）必须登记决策、给迁移路径、在终验报告置顶声明。
 
-## 九个角色
+## 九个角色 + 快捷入口
 
 | Skill | 角色 | 关键产出 |
 |-------|------|----------|
@@ -79,6 +79,7 @@
 | `06-tester` | 测试工程师：分层测试、验收覆盖矩阵、自动打回 | `docs/06-test-report.md` |
 | `07-release` | 发布与终验官：完成前逐条验证、产出终验报告 | `docs/07-release.md` |
 | `08-notifier` | 通知官：阶段事件推送负责人（飞书/钉钉/企微） | 可选 |
+| `09-shortcut` | 快捷入口：把 `/godev` 短指令翻译成对编排器的调度 | 无（纯翻译层） |
 
 ## 安装
 
@@ -118,7 +119,7 @@ npx github:tozhouht/GoDevAgent --dry-run
 
 ### 安装器会做什么
 
-自动探测本机已装的 Agent 工具（Claude Code、WorkBuddy、Codex、OpenCode、Gemini CLI、Cursor），按各自约定把九个角色的 Skill 装进去；技能包会落盘到稳定目录 `~/.godevagent/skills`，各工具的引用路径长期有效。
+自动探测本机已装的 Agent 工具（Claude Code、WorkBuddy、Codex、OpenCode、Gemini CLI、Cursor），按各自约定把九个研发角色加一个快捷入口装进去；技能包会落盘到稳定目录 `~/.godevagent/skills`，各工具的引用路径长期有效。
 
 **安全性**：已有的 `AGENTS.md` / `GEMINI.md` 一律按标记块维护，**块外内容绝不改动**；替换已存在的技能目录前，旧内容备份为 `<目录>.bak`；重复运行幂等。
 
@@ -144,7 +145,7 @@ bash adapters/install.sh --prompt-to <目录>    # 纯 Harness / API
 
 | 工具 | 复制什么 | 去哪 |
 |------|----------|------|
-| Claude Code / WorkBuddy | 九个编号目录 | `~/.claude/skills/` 或 `~/.workbuddy/skills/` |
+| Claude Code / WorkBuddy | 9 个编号目录 + `09-shortcut` | `~/.claude/skills/` 或 `~/.workbuddy/skills/` |
 | Codex / OpenCode | `adapters/AGENTS.md` | 追加到 `~/.codex/AGENTS.md` |
 | Cursor | `adapters/AGENTS.md` | `<项目>/.cursor/rules/sd-agent-team.mdc` |
 | ZCode 等 | 登记 `adapters/tools.local` | 参考 `tools.local.example` |
@@ -154,16 +155,24 @@ bash adapters/install.sh --prompt-to <目录>    # 纯 Harness / API
 
 ## 使用
 
-启动新项目：
+**推荐：用 `/godev` 短指令**（装了 `09-shortcut` 即可用，一句话启动，不用记长句）：
+
+```
+/godev <一句话需求>          # 新项目，全流程
+/godev-change <要改什么>     # 已有项目，先盘点再增量
+/godev-resume                # 中断后续跑（额度/换会话/换工具）
+/godev-status                # 只看当前状态，不推进
+/godev-stop                  # 终止本次流水线
+```
+
+想只跑单个阶段（手动挡，跑完即停、不自动衔接）：`/godev-req`、`/godev-proto`、`/godev-arch`、`/godev-task`、`/godev-code`、`/godev-test`、`/godev-release`。
+
+**等价的完整指令**（未装快捷入口时直接用）：
 
 ```
 用 sd-orchestrator 启动新项目：<一句话需求>
-```
-
-在已有项目里改需求（自动判定为变更模式，先盘点再增量）：
-
-```
 用 sd-orchestrator 改这个项目：<要改什么>
+读取 docs/00-pipeline.md，从当前阶段继续。
 ```
 
 之后它自己跑到底，最后给你一份终验报告。回「通过」就交付；回「不通过：<缺陷>」它自动进修复循环。
@@ -196,7 +205,7 @@ scripts/validate-skills.mjs   技能包校验（CI 每次提交跑）
 PUBLISHING.md            发布到 npm 的流程说明
 sd-agent-team/
   README.md              完整详细文档
-  00-orchestrator … 08-notifier/    各角色定义（各自 SKILL.md）
+  00-orchestrator … 09-shortcut/    各角色定义（各自 SKILL.md，含 /godev 快捷入口）
   templates/             交接物模板（现状盘点/PRD/架构/任务/测试/缺陷/通知）
   adapters/              跨工具接入层（AGENTS.md、install.sh、build-combined.sh、COMBINED-PROMPT.md）
 ```

@@ -6,7 +6,7 @@
 
 **A full-lifecycle software development team of AI agents — requirements → prototype → architecture → design → code → test → release.**
 
-Nine composable Markdown skills that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops for your final acceptance, and fixes itself in a loop if you reject it. Three more interruptions happen only when necessary — model quota runs out (it freezes the breakpoint and asks you to pause or continue), a loop exceeds its limit and cannot proceed automatically (it escalates with directional options), or a task you claimed yourself blocks the rest (it waits for you).
+Nine composable Markdown skills plus a shortcut entry point that turn any coding agent into a self-driving delivery team: it runs the entire pipeline start to finish, stops for your final acceptance, and fixes itself in a loop if you reject it. Three more interruptions happen only when necessary — model quota runs out (it freezes the breakpoint and asks you to pause or continue), a loop exceeds its limit and cannot proceed automatically (it escalates with directional options), or a task you claimed yourself blocks the rest (it waits for you).
 
 **Works on both new and existing projects.** Hand it a change request inside an existing codebase and it first surveys the current state — reading the real code, running the existing test suite to capture a baseline — then runs an incremental pipeline to the end without interrupting you.
 
@@ -67,7 +67,7 @@ Detected automatically at startup, recorded in `docs/00-pipeline.md`, never swit
 
 **The one discipline that matters most in change mode**: run the existing test suite first and keep that baseline snapshot. After that, *baseline passed → now fails = regression = Blocker, must fix*. Tests that already failed before your change are not your defects — they are listed separately in the final report rather than silently swallowed. Breaking changes (removing or altering public interfaces, changing response shapes) must be recorded as a decision, ship with a migration path, and be declared at the top of the final report.
 
-## The nine agents
+## The nine agents + shortcut
 
 | Skill | Role | Key output |
 |-------|------|------------|
@@ -80,6 +80,7 @@ Detected automatically at startup, recorded in `docs/00-pipeline.md`, never swit
 | `06-tester` | Layered tests, acceptance-coverage matrix, auto-rejection | `docs/06-test-report.md` |
 | `07-release` | Verification before completion, final acceptance report | `docs/07-release.md` |
 | `08-notifier` | Push stage events to the project owner (Feishu/DingTalk/WeCom webhooks) | optional |
+| `09-shortcut` | Shortcut entry: translates `/godev` commands into orchestrator dispatches | none (translation layer) |
 
 ## Installation
 
@@ -119,7 +120,7 @@ npx github:tozhouht/GoDevAgent --dry-run
 
 ### What the installer does
 
-It detects the agent tools already on your machine (Claude Code, WorkBuddy, Codex, OpenCode, Gemini CLI, Cursor) and installs the nine role skills following each tool's own conventions; the skill pack is also copied to a stable location at `~/.godevagent/skills` so tool references stay valid.
+It detects the agent tools already on your machine (Claude Code, WorkBuddy, Codex, OpenCode, Gemini CLI, Cursor) and installs the nine role skills plus the shortcut entry following each tool's own conventions; the skill pack is also copied to a stable location at `~/.godevagent/skills` so tool references stay valid.
 
 **Safety**: existing `AGENTS.md` / `GEMINI.md` files are maintained via marker blocks — **content outside the block is never touched**; before replacing an existing skill directory the old content is backed up to `<dir>.bak`; reruns are idempotent.
 
@@ -145,7 +146,7 @@ bash adapters/install.sh --prompt-to <dir>      # prompt-only harness / API
 
 | Tool | What to copy | Where |
 |------|--------------|-------|
-| Claude Code / WorkBuddy | the nine numbered folders | `~/.claude/skills/` or `~/.workbuddy/skills/` |
+| Claude Code / WorkBuddy | the nine numbered folders + `09-shortcut` | `~/.claude/skills/` or `~/.workbuddy/skills/` |
 | Codex / OpenCode | `adapters/AGENTS.md` | `~/.codex/AGENTS.md` (append) |
 | Cursor | `adapters/AGENTS.md` | `<project>/.cursor/rules/sd-agent-team.mdc` |
 | ZCode / other | register in `adapters/tools.local` | see `tools.local.example` |
@@ -155,16 +156,24 @@ Regenerate the combined prompt after editing any skill: `bash adapters/build-com
 
 ## Usage
 
-Start a new project:
+**Recommended: `/godev` short commands** (available once `09-shortcut` is installed — one line to start, no long phrasing to memorize):
+
+```
+/godev <one-line requirement>     # new project, full pipeline
+/godev-change <what to change>    # existing project: survey first, then incremental
+/godev-resume                     # resume after an interruption (quota / new session / new tool)
+/godev-status                     # read-only status, does not advance
+/godev-stop                       # terminate this run
+```
+
+To run a single stage only (manual mode, stops when done, no auto-advance): `/godev-req`, `/godev-proto`, `/godev-arch`, `/godev-task`, `/godev-code`, `/godev-test`, `/godev-release`.
+
+**Equivalent full commands** (use directly if the shortcut is not installed):
 
 ```
 Use sd-orchestrator to start a new project: <one-line requirement>
-```
-
-Change an existing project (auto-detected as change mode — survey first, then incremental):
-
-```
 Use sd-orchestrator to change this project: <what to change>
+Read docs/00-pipeline.md and continue from the current stage.
 ```
 
 Then it runs to the end and hands you one acceptance report. Reply `approve` to ship, or `reject: <defects>` and it enters the rework loop on its own.
@@ -197,7 +206,7 @@ scripts/validate-skills.mjs   skill pack validation (run by CI on every push)
 PUBLISHING.md            npm release guide
 sd-agent-team/
   README.md              detailed documentation
-  00-orchestrator … 08-notifier/    role definitions (SKILL.md each)
+  00-orchestrator … 09-shortcut/    role definitions (SKILL.md each, incl. /godev shortcut)
   templates/               handoff templates (baseline, PRD, architecture, tasks, tests, defects, notify)
   adapters/                cross-tool layer (AGENTS.md, install.sh, build-combined.sh, COMBINED-PROMPT.md)
 ```

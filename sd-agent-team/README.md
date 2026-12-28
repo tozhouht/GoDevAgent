@@ -139,6 +139,7 @@ sd-agent-team/
 ├── 06-tester/SKILL.md           测试工程师（严重级标准 + 双计数器打回 + 回归判定）
 ├── 07-release/SKILL.md          发布与终验官（verification-before-completion）
 ├── 08-notifier/SKILL.md         负责人通知官（多渠道 webhook，异步不阻塞）
+├── 09-shortcut/SKILL.md         快捷入口（/godev 前缀短指令 → 编排器）
 ├── templates/                   标准交接物模板（7 个）
 │   ├── baseline-template.md       现状盘点（变更模式阶段 0，基线测试快照）
 │   ├── PRD-template.md            需求（含关键假设 AS-xx、明确不改清单）
@@ -204,7 +205,7 @@ bash sd-agent-team/adapters/install.sh --prompt-to <目录>   # 纯 Harness / AP
 
 | 工具 | 复制什么 | 去哪 |
 |------|----------|------|
-| Claude Code / WorkBuddy | 9 个编号目录（**保持 `0X-xxx` 原名**） | `~/.claude/skills/` 或 `~/.workbuddy/skills/` |
+| Claude Code / WorkBuddy | 9 个研发角色 + `09-shortcut`（**保持 `0X-xxx` 原名**） | `~/.claude/skills/` 或 `~/.workbuddy/skills/` |
 | Codex / OpenCode / Gemini | `adapters/AGENTS.md` 内容 | 追加到对应 `AGENTS.md` / `GEMINI.md` |
 | Cursor | `adapters/AGENTS.md` + frontmatter | `<项目>/.cursor/rules/sd-agent-team.mdc` |
 | 无文件读取的 Harness / 纯 API | `adapters/COMBINED-PROMPT.md` | 作为 system prompt |
@@ -215,18 +216,33 @@ bash sd-agent-team/adapters/install.sh --prompt-to <目录>   # 纯 Harness / AP
 
 本包状态全部存在项目 `docs/` 交接物里，不依赖任何工具的记忆——**同一套流水线可以在工具之间接力**（Claude Code 编码、Codex 评审都行）：A 工具跑到一半中断，B 工具说「读 docs/00-pipeline.md 继续」即可无损接手。
 
+## 快捷入口（/godev 前缀，推荐）
+
+装了 `09-shortcut` 后，一句话就能启动，不用记完整指令。它**只做指令翻译**，规则一律以编排器与各角色 SKILL.md 为准，不新增停顿点：
+
+| 短指令 | 等价动作 |
+|--------|----------|
+| `/godev <一句话需求>` | 绿地模式全流程（交给 sd-orchestrator） |
+| `/godev-change <要改什么>` | 变更模式全流程：先现状盘点再增量 |
+| `/godev-resume` | 读 `docs/00-pipeline.md` 从当前阶段续跑 |
+| `/godev-status` | 只读汇报当前状态，不推进 |
+| `/godev-stop` | 终止本次流水线 |
+| `/godev-req` / `-proto` / `-arch` / `-task` / `-code` / `-test` / `-release` | 只跑对应单阶段，跑完即停，不自动衔接下一阶段 |
+
 ## 使用方式
 
 **新项目（全流程）**
-> 「用 sd-orchestrator 启动新项目：<一句话需求>」
-> 一路自动跑到底，最后给你终验报告。
+> 「/godev <一句话需求>」
 
 **已有项目（变更模式）**
-> 「用 sd-orchestrator 改这个项目：<要改什么>」
+> 「/godev-change <要改什么>」
 > 自动判定为变更模式 → 先做只读现状盘点（摸清代码、跑现有测试留基线）→ 增量流水线 → 终验。**同样一次性跑到底，不新增停顿点。**
 
+**等价完整指令**（未装快捷入口时）
+> 「用 sd-orchestrator 启动新项目：<一句话需求>」／「用 sd-orchestrator 改这个项目：<要改什么>」
+
 **中断续接（跨会话 / 跨工具）**
-> 「读取 docs/00-pipeline.md，从当前阶段继续」
+> 「/godev-resume」或「读取 docs/00-pipeline.md，从当前阶段继续」
 
 **终验不通过**
 > 「终验不通过，缺陷如下：…」→ 自动进入修复循环，无需指挥
@@ -244,4 +260,4 @@ bash sd-agent-team/adapters/build-combined.sh   # 重新生成合并提示词
 node scripts/validate-skills.mjs                # 校验（含「合并提示词是否过期」检查）
 ```
 
-校验会拦住这些漂移：SKILL.md 缺 frontmatter / 编号不连续 / 模板引用不存在 / **改了 SKILL 忘了重跑合并脚本** / 安装器硬编码角色清单 / 协议旧表述残留 / 通知事件三处不一致 / 某阶段缺额度上报红线 / **某阶段缺变更模式节** / 编排器或 AGENTS.md 缺模式判定 / 缺现状盘点模板 / 残留「只支持新项目」表述。
+校验会拦住这些漂移：SKILL.md 缺 frontmatter / 编号不连续 / 模板引用不存在 / **改了 SKILL 忘了重跑合并脚本** / 安装器硬编码角色清单 / 协议旧表述残留 / 通知事件三处不一致 / 某阶段缺额度上报红线 / **某阶段缺变更模式节** / 编排器或 AGENTS.md 缺模式判定 / 缺现状盘点模板 / 残留「只支持新项目」表述 / **缺 /godev 快捷入口或短指令不全**。

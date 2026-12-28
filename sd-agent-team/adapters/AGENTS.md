@@ -3,6 +3,21 @@
 > 放到你的项目根目录（或全局配置位置），本文件会被 Codex / OpenCode / ZCode 等支持 AGENTS.md 约定的 Agent 工具自动读取。
 > 前提：本仓库根目录下存在 `sd-agent-team/` 目录。
 
+## 快捷入口（/godev 前缀，推荐）
+
+用户以 `/godev` 前缀发指令时，按 `sd-agent-team/09-shortcut/SKILL.md` 的对照表翻译成对编排器或单个角色的调度，**不额外询问确认**（规则仍以对应 SKILL.md 为准）：
+
+| 短指令 | 等价动作 |
+|--------|----------|
+| `/godev <一句话需求>` | 绿地模式全流程（交给 sd-orchestrator） |
+| `/godev-change <要改什么>` | 变更模式全流程：先现状盘点再增量（交给 sd-orchestrator） |
+| `/godev-resume` | 读 `docs/00-pipeline.md` 从当前阶段续跑 |
+| `/godev-status` | 只读汇报当前状态，不推进 |
+| `/godev-stop` | 终止本次流水线 |
+| `/godev-req` / `-proto` / `-arch` / `-task` / `-code` / `-test` / `-release` | 只跑对应单个阶段，跑完即停，不自动衔接下一阶段 |
+
+短指令只是启动方式，**不新增停顿点**，不改变四类合法停顿点的任何规则。未装 `09-shortcut` 时直接按「等价动作」列执行即可。
+
 ## 研发流程约定（强制，非建议）
 
 本项目的研发工作遵循 `sd-agent-team/` 定义的多阶段流水线。**开始任何研发任务前，必须先完成以下动作：**
