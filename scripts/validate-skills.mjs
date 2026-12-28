@@ -226,7 +226,32 @@ if (agentsText && !agentsText.includes('/godev')) {
   fail('adapters/AGENTS.md 缺少 /godev 快捷入口说明，AGENTS.md 路线工具不知道短指令');
 }
 
+/* 10. 选型护栏一致性（稳定、成熟、最适合，防回归）
+ * 10a. 架构师与适配器必须自带选型护栏的核心约束（AGENTS.md 路线工具读不到时也要守住）。
+ * 10b. 架构模板必须含成熟度证据列与门槛说明，确保拍板留痕落地到交接物。
+ * 10c. 禁止回退到「社区活跃、团队熟悉、最小复杂度」这类过软、允许尝鲜的旧拍板原则。 */
+const archText = readText(path.join(packDir, '03-architecture', 'SKILL.md'));
+for (const kw of ['选型护栏', '成熟度硬门槛', '成熟度证据', '场景默认成熟锚点', '禁止', '既有技术栈']) {
+  if (!archText.includes(kw)) fail(`03-architecture 缺少选型护栏关键内容「${kw}」`);
+}
+for (const kw of ['技术选型护栏', '成熟度硬门槛', '成熟度证据', '禁止']) {
+  if (!agentsText.includes(kw)) fail(`adapters/AGENTS.md 缺少选型护栏关键内容「${kw}」，AGENTS.md 路线工具可能拍出尝鲜选型`);
+}
+const archTplText = fs.existsSync(path.join(templates, 'architecture-template.md'))
+  ? readText(path.join(templates, 'architecture-template.md')) : '';
+for (const kw of ['选型护栏', '成熟度证据', '成熟度硬门槛', '禁止']) {
+  if (!archTplText.includes(kw)) fail(`templates/architecture-template.md 缺少选型护栏/成熟度证据「${kw}」，选型拍板无法留痕`);
+}
+const looseSelection = [/社区活跃、团队熟悉/, /最小复杂度/];
+for (const f of consistencyFiles) {
+  if (!fs.existsSync(f)) continue;
+  const t = readText(f);
+  for (const re of looseSelection) {
+    if (re.test(t)) fail(`${path.relative(root, f)}: 仍含过软的旧选型原则「${re}」，与「稳定成熟最适合」护栏冲突`);
+  }
+}
+
 console.log('');
 if (errors) { console.error(`校验失败：${errors} 个问题`); process.exit(1); }
 const stageCount = dirs.length - 1;
-console.log(`\x1b[32m✓\x1b[0m 校验通过：${stageCount} 个研发角色 + 1 个快捷入口(/godev)、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、快捷入口一致性、包配置均正常`);
+console.log(`\x1b[32m✓\x1b[0m 校验通过：${stageCount} 个研发角色 + 1 个快捷入口(/godev)、模板引用、合并提示词时效性、安装器清单、协议一致性、事件对齐、变更模式一致性、快捷入口一致性、选型护栏一致性、包配置均正常`);
